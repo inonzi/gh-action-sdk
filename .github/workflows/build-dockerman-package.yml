@@ -1,0 +1,89 @@
+# 独立工作流：单独编译 dockerman 主题自适应版（主包 + 中文包）
+# 用途：你的固件把 docker 装在 U 盘 extroot，不适合把 dockerman 编进固件。
+#       这里只编译出 apk/ipk 安装包，刷机、extroot 后用 apk add 本地安装。
+# 放置：上传到仓库 .github/workflows/build-dockerman-package.yml
+# 依赖：把 dockerman-src/applications/luci-app-dockerman 整个目录上传到本仓库的
+#       applications/luci-app-dockerman/ 路径（与本 yml 一起）。
+
+name: Build dockerman 主题自适应版 (ipk/apk)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_url:
+        description: '与本固件匹配的 OpenWrt SDK 下载地址（.tar.xz / .tar.gz）'
+        required: true
+        default: 'https://downloads.openwrt.org/snapshots/targets/armvirt/64/openwrt-sdk-armvirt-64_gcc-14.3.0_musl_aarch64.Linux-x86_64.tar.xz'
+      package_path:
+        description: '仓库内 dockerman 源码目录'
+        required: true
+        default: 'applications/luci-app-dockerman'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3 rsync unzip zlib1g-dev file wget
+
+      - name: 下载并解压 SDK
+        run: |
+          echo "SDK_URL=${{ github.event.inputs.sdk_url }}"
+          wget -q "${{ github.event.inputs.sdk_url }}" -O sdk.tar.xz || \
+          wget -q "${{ github.event.inputs.sdk_url }}" -O sdk.tar.gz
+          if file sdk.tar.xz | grep -q XZ; then
+            mkdir sdk && tar -xJf sdk.tar.xz -C sdk --strip-components=1
+          else
+            mkdir sdk && tar -xzf sdk.tar.gz -C sdk --strip-components=1
+          fi
+          echo "SDK 解压完成：$(ls sdk | head)"
+
+      - name: 更新 feeds 并安装依赖
+        working-directory: sdk
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: 放入 dockerman 源码包
+        run: |
+          PKG="${{ github.event.inputs.package_path }}"
+          [ -d "$PKG/Makefile" ] && { echo "路径错误"; exit 1; } || true
+          [ -f "$PKG/Makefile" ] || { echo "::error::找不到 $PKG/Makefile，请先把源码上传到仓库该路径"; exit 1; }
+          rm -rf sdk/package/luci-app-dockerman
+          mkdir -p sdk/package
+          cp -r "$PKG" sdk/package/luci-app-dockerman
+          echo "已放入："; find sdk/package/luci-app-dockerman -type f | head
+
+      - name: 配置并编译
+        working-directory: sdk
+        run: |
+          make defconfig
+          make package/luci-app-dockerman/compile V=s -j$(nproc) || {
+            echo "::error::编译失败，常见原因：SDK 与固件不匹配 / feeds 里缺 luci-lib-docker 等依赖"
+            exit 1
+          }
+
+      - name: 收集产物
+        id: collect
+        run: |
+          mkdir -p artifacts
+          find sdk/bin -type f \( -name 'luci-app-dockerman*.apk' -o \
+            -name 'luci-app-dockerman*.ipk' -o \
+            -name 'luci-i18n-dockerman*.apk' -o \
+            -name 'luci-i18n-dockerman*.ipk' \) -exec cp -v {} artifacts/ \;
+          echo "=== 产物 ==="; ls -lh artifacts/
+          [ -n "$(ls -A artifacts/)" ] || { echo "::error::未找到编译产物"; exit 1; }
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: dockerman-packages
+          path: artifacts/
+          retention-days: 30
