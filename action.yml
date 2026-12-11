@@ -7,6 +7,9 @@ inputs:
     default: false
   token:
     description: 'Used to push content to openwrt.org-cache'
+  download-ci-llvm:
+    description: 'set value of llvm.download-ci-llvm'
+    default: false
 runs:
   using: 'composite'
   steps:
@@ -24,6 +27,9 @@ runs:
         echo "feed_dir=${FEED_DIR:-$GITHUB_WORKSPACE}" >> "$GITHUB_OUTPUT"
       shell: bash
       id: inputs
+
+    - name: Set up Docker QEMU
+      uses: docker/setup-qemu-action@v4
 
     - env:
         DEBIAN_FRONTEND: noninteractive
@@ -48,13 +54,12 @@ runs:
         #
         group "apt update"
         sudo apt update
-        sudo apt -y install bison build-essential ccache clang curl file flex \
-        g++ g++-multilib gawk gcc-multilib genisoimage gettext git git-core gosu \
-        libdw-dev libelf-dev libncurses5-dev libssl-dev locales pv pwgen python3 \
-        python3-cryptography python3-pip python3-pyelftools python3-setuptools \
-        python3-venv qemu-utils rsync signify-openbsd subversion swig unzip wget \
-        zlib1g-dev zstd \
-        jq axel clang libelf-dev zlib1g-dev \
+        sudo apt -y install build-essential bzip2 ccache curl file gawk g++ g++-multilib \
+        gcc gcc-multilib genisoimage git git-core glibc-source gnupg gosu libdw-dev libelf-dev \
+        libncurses-dev locales make pv pwgen python3 python3-venv python3-pip \
+        python3-pyelftools python3-cryptography qemu-utils rsync signify-openbsd \
+        subversion swig unzip wget zstd \
+        jq axel clang libelf-dev zlib1g-dev upx \
         dwarves # for sdk not have pahole host tool
         endgroup
 
@@ -101,6 +106,7 @@ runs:
         SINGLE_FILE_LIMIT: 80
         # entrypoint.sh
         CACHE: ${{ inputs.cache }}
+        DOWNLOAD_CI_LLVM: ${{ inputs.download-ci-llvm }}
         USER_AGENT: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
         artifacts_dir: ${{ steps.inputs.outputs.artifacts_dir }}
         feed_dir: ${{ steps.inputs.outputs.feed_dir }}

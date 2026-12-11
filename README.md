@@ -46,6 +46,7 @@ jobs:
         with:
           cache: false # enable caching for downloaded imagebuilder/sdk, you needs to create an empty `openwrt.org-cache` repository
           token: ${{ secrets.NEW_PERSONAL_ACCESS_TOKEN }} # only required when `cache` is enabled, used to push content to the `openwrt.org-cache` repository
+          download-ci-llvm: false
         env:
           TARGET: ${{ matrix.target }}
           VERSION: ${{ matrix.release }}
@@ -84,7 +85,8 @@ The action reads a few env variables:
 * `KEY_BUILD` can be a private Signify/`usign` key to sign the packages (ipk) feed.
 * `PRIVATE_KEY` can be a private key to sign the packages (apk) feed.
 * `NO_DEFAULT_FEEDS` disable adding the default SDK feeds
-* `NO_REPO_FEEDS` disable adding the `FEED_DIR` as feeds
+* `NO_REPO_FEED` disable adding the `FEED_DIR` as feeds
+* `NO_REPO_FEEDS` (Deprecated) disable adding the `FEED_DIR` as feeds
 * `NO_REFRESH_CHECK` disable check if patches need a refresh.
 * `NO_SHFMT_CHECK` disable check if init files are formated
 * `PACKAGES` (Optional) specify the list of packages (space separated) to be built
